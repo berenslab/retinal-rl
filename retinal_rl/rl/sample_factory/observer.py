@@ -26,8 +26,7 @@ class RetinalAlgoObserver(AlgoObserver):
     """
 
     def __init__(self, cfg: Config, resumed: bool = False):
-        """`resumed`: the learner continues from a checkpoint. The schedule is then
-        continued once the restored env steps are known (instead of analysing at 0)."""
+        """`resumed`: the learner and analysis schedulecontinues from a checkpoint."""
         self.cfg = cfg
         self.cur_freq = cfg.analysis_freq_start
         self.end_freq = cfg.analysis_freq_end

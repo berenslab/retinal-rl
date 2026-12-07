@@ -96,9 +96,6 @@ def initialize(
         )
         cfg_backup = cast(Dict[str, Any], cfg_backup)
 
-        # Only for fresh runs - when resuming, the trained weights must not be
-        # overwritten. Loaded before the initial checkpoint is saved, so that it
-        # contains these weights.
         if "init_weights_path" in dict_cfg:
             logger.info(f"Loading initial weights from {dict_cfg.init_weights_path}")
             load_brain_weights(brain, dict_cfg.init_weights_path)
