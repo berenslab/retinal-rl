@@ -11,7 +11,8 @@ jobs:
     name: Container Changed
     runs-on: ubuntu-latest
     outputs:
-      changed: ${{ steps.check_file.outputs.changed }}
+      x86: ${{ steps.check_file.outputs.x86 }}
+      arm: ${{ steps.check_file.outputs.arm }}
 
     steps:
       - name: Checkout repository
@@ -23,12 +24,19 @@ jobs:
         id: check_file
         shell: bash
         run: |
-          if [[ $(git diff --name-only origin/master...HEAD -- 'resources/retinal-rl.def') ]]; then
-            echo "changed=true" >> $GITHUB_OUTPUT
+          changed=$(git diff --name-only origin/master...HEAD -- \
+            'resources/retinal-rl.def' 'resources/retinal-rl-arm.def')
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -qx 'resources/retinal-rl.def'; then
+            echo "x86=true" >> $GITHUB_OUTPUT
           else
-            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "x86=false" >> $GITHUB_OUTPUT
           fi
-          less $GITHUB_OUTPUT
+          if printf '%s\n' "$changed" | grep -qx 'resources/retinal-rl-arm.def'; then
+            echo "arm=true" >> $GITHUB_OUTPUT
+          else
+            echo "arm=false" >> $GITHUB_OUTPUT
+          fi
 
   ensure_container: # main cache should provide the container if def file not changed
     name: Rebuild container
@@ -36,7 +44,19 @@ jobs:
     if: always()
     uses: ./.github/workflows/update_cache.yml
     with:
-      build: ${{ needs.check_def_changed.outputs.changed == 'true' }}
+      build: ${{ needs.check_def_changed.outputs.x86 == 'true' }}
+
+  ensure_container_arm: # arm64 is not used by CI, but must build before it is deployed
+    name: Rebuild container (arm64)
+    needs: check_def_changed
+    if: always() && needs.check_def_changed.outputs.arm == 'true'
+    uses: ./.github/workflows/container_build.yml
+    with:
+      def_file: resources/retinal-rl-arm.def
+      sif_file: retinal-rl-arm_singularity-image.sif
+      runner: ubuntu-24.04-arm
+      cache_key_suffix: -arm
+      install_via_ppa: true
 
   checks:
     name: Code Checks
