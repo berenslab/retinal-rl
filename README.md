@@ -21,6 +21,13 @@ apptainer pull retinal-rl.sif oras://ghcr.io/berenslab/retinal-rl:singularity-im
 apptainer build retinal-rl.sif resources/retinal-rl.def
 ```
 
+On ARM64 (aarch64) hosts use the `-arm` image and definition file instead:
+```bash
+apptainer pull retinal-rl-arm.sif oras://ghcr.io/berenslab/retinal-rl:singularity-image-arm
+# or
+apptainer build retinal-rl-arm.sif resources/retinal-rl-arm.def
+```.
+
 ### Running Experiments
 
 The `scan` command prints info about the proposed neural network architecture:

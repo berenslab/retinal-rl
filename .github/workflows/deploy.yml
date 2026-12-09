@@ -6,19 +6,72 @@ on:
       - master
     paths:
       - 'resources/retinal-rl.def'
+      - 'resources/retinal-rl-arm.def'
 
 env:
-    singularity_image: oras://ghcr.io/berenslab/retinal-rl:singularity-image
-    sif_file: retinal-rl_singularity-image.sif
+    x86_image: oras://ghcr.io/berenslab/retinal-rl:singularity-image
+    x86_sif: retinal-rl_singularity-image.sif
+    arm_image: oras://ghcr.io/berenslab/retinal-rl:singularity-image-arm
+    arm_sif: retinal-rl-arm_singularity-image.sif
 
 jobs:
-    build:
-        name: Build container
+    changes:
+        name: Detect changed definition files
+        runs-on: ubuntu-24.04
+        outputs:
+            x86: ${{ steps.detect.outputs.x86 }}
+            arm: ${{ steps.detect.outputs.arm }}
+        steps:
+        - name: Checkout code
+          uses: actions/checkout@v4
+          with:
+            fetch-depth: 0
+        - name: Detect changed definition files
+          id: detect
+          env:
+            BEFORE: ${{ github.event.before }}
+            AFTER: ${{ github.event.after }}
+          run: |
+            if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              changed=$(git diff --name-only "$BEFORE" "$AFTER")
+            else
+              # New branch / force-push with an unknown base: rebuild everything
+              changed=$(printf '%s\n' resources/retinal-rl.def resources/retinal-rl-arm.def)
+            fi
+            printf '%s\n' "$changed"
+            if printf '%s\n' "$changed" | grep -qx 'resources/retinal-rl.def'; then
+              echo "x86=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "x86=false" >> "$GITHUB_OUTPUT"
+            fi
+            if printf '%s\n' "$changed" | grep -qx 'resources/retinal-rl-arm.def'; then
+              echo "arm=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "arm=false" >> "$GITHUB_OUTPUT"
+            fi
+
+    build_x86:
+        name: Build container (x86_64)
+        needs: changes
+        if: needs.changes.outputs.x86 == 'true'
         uses: ./.github/workflows/container_build.yml
 
-    deploy:
-        name: Deploy container
-        needs: build
+    build_arm:
+        name: Build container (arm64)
+        needs: changes
+        if: needs.changes.outputs.arm == 'true'
+        uses: ./.github/workflows/container_build.yml
+        with:
+            def_file: resources/retinal-rl-arm.def
+            sif_file: retinal-rl-arm_singularity-image.sif
+            runner: ubuntu-24.04-arm
+            cache_key_suffix: -arm
+            install_via_ppa: true
+
+    deploy_x86:
+        name: Deploy container (x86_64)
+        needs: [changes, build_x86]
+        if: needs.changes.outputs.x86 == 'true'
         runs-on: ubuntu-24.04
         steps:
 
@@ -30,9 +83,31 @@ jobs:
           id: cache-singularity
           uses: actions/cache/restore@v4
           with:
-            path: ${{ env.sif_file }}
+            path: ${{ env.x86_sif }}
             key: ${{ runner.os }}-singularity-${{ hashFiles('resources/retinal-rl.def') }}
         - name: Deployment / Push to ghcr.io
           run: |
             apptainer registry login --username ${{ github.actor }} --password ${{ secrets.GITHUB_TOKEN }} oras://ghcr.io
-            apptainer push ${{ env.sif_file }} ${{ env.singularity_image }}
+            apptainer push ${{ env.x86_sif }} ${{ env.x86_image }}
+
+    deploy_arm:
+        name: Deploy container (arm64)
+        needs: [changes, build_arm]
+        if: needs.changes.outputs.arm == 'true'
+        runs-on: ubuntu-24.04
+        steps:
+
+        - name: Setup Apptainer
+          uses: eWaterCycle/setup-apptainer@v2
+          with:
+            apptainer-version: 1.3.6
+        - name: Retrieve cached sif file
+          id: cache-singularity
+          uses: actions/cache/restore@v4
+          with:
+            path: ${{ env.arm_sif }}
+            key: ${{ runner.os }}-singularity-${{ hashFiles('resources/retinal-rl-arm.def') }}-arm
+        - name: Deployment / Push to ghcr.io
+          run: |
+            apptainer registry login --username ${{ github.actor }} --password ${{ secrets.GITHUB_TOKEN }} oras://ghcr.io
+            apptainer push ${{ env.arm_sif }} ${{ env.arm_image }}
