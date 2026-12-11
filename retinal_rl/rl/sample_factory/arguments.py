@@ -78,6 +78,20 @@ def add_retinal_env_args(parser):
         type=str2bool,
         help="Only perform a dry run of the config and network analysis, without training or evaluation",
     )
+    parser.add_argument(
+        "--save_milestones_env_steps",
+        type=int,
+        default=-1,
+        help="Keep a permanent checkpoint in checkpoints/milestones/ every N env steps (-1 = never). "
+        "If a single batch crosses several multiples of N, only one milestone is saved.",
+    )
+    parser.add_argument(
+        "--keep_resume_checkpoint",
+        default=False,
+        type=str2bool,
+        help="When resuming a run, copy the loaded checkpoint into checkpoints/milestones/ "
+        "so it is not removed by the rolling checkpoint window.",
+    )
 
 
 def add_retinal_env_eval_args(parser):
