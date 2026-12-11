@@ -78,6 +78,12 @@ def add_retinal_env_args(parser):
         type=str2bool,
         help="Only perform a dry run of the config and network analysis, without training or evaluation",
     )
+    parser.add_argument(
+        "--save_milestones_env_steps",
+        type=int,
+        default=-1,
+        help="Keep a permanent checkpoint in checkpoints/milestones/ every N env steps (-1 = never)",
+    )
 
 
 def add_retinal_env_eval_args(parser):
