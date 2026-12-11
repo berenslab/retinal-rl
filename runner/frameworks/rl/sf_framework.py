@@ -211,7 +211,9 @@ class SFFramework(TrainingFramework):
             SFFramework._set_cfg_cli_argument(sf_cfg, "transforms", [])
             # TODO: move to default!
 
-        SFFramework._set_cfg_cli_argument(sf_cfg, "device", cfg.system.device)
+        SFFramework._set_cfg_cli_argument(
+            sf_cfg, "device", SFFramework._sf_device(cfg.system.device)
+        )
         optimizer_name = str.lower(
             str.split(cfg.optimizer.optimizer._target_, sep=".")[-1]
         )
@@ -267,6 +269,18 @@ class SFFramework(TrainingFramework):
         SFFramework._set_cfg_cli_argument(self.sf_cfg, "no_render", True)
         enjoy(self.sf_cfg)
         # TODO: Implement analyze function for sf framework
+
+    @staticmethod
+    def _sf_device(device: str) -> str:
+        """torch device string (cuda, cuda:0, cpu) -> sample factory's --device (gpu, cpu).
+
+        Sample factory checks for device == "gpu" e.g. to enable cudnn autotuning and
+        to assign GPUs to its learner / inference processes.
+        """
+        sf_device = {"cuda": "gpu", "gpu": "gpu", "cpu": "cpu"}.get(device.split(":")[0])
+        if sf_device is None:
+            raise ValueError(f"Device '{device}' is not supported by sample factory")
+        return sf_device
 
     @staticmethod
     def _set_cfg_cli_argument(cfg: Namespace, name: str, value: Any):
