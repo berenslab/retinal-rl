@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 import time
 from typing import Callable
 
@@ -39,7 +41,7 @@ from sample_factory.utils.typing import (
     InitModelData,
     PolicyID,
 )
-from sample_factory.utils.utils import log
+from sample_factory.utils.utils import ensure_dir_exists, log
 from torch import Tensor
 
 from retinal_rl.models.objective import Objective
@@ -184,6 +186,39 @@ class RetinalLearner(Learner):
         return model_initialization_data(
             self.cfg, self.policy_id, self.actor_critic, self.train_step, self.device
         )
+
+    def load_from_checkpoint(
+        self, policy_id: PolicyID, load_progress: bool = True
+    ) -> None:
+        """Same as sample factory's, but optionally keeps the loaded checkpoint as a milestone."""
+        name_prefix = dict(latest="checkpoint", best="best")[
+            self.cfg.load_checkpoint_kind
+        ]
+        checkpoints = self.get_checkpoints(
+            self.checkpoint_dir(self.cfg, policy_id), pattern=f"{name_prefix}_*"
+        )
+        checkpoint_dict = self.load_checkpoint(checkpoints, self.device)
+        if checkpoint_dict is None:
+            log.debug("Did not load from checkpoint, starting from scratch!")
+            return
+
+        log.debug("Loading model from checkpoint")
+        self._load_state(checkpoint_dict, load_progress=load_progress)
+
+        # load_progress=False means replacing weights (PBT), not resuming a run
+        if load_progress and getattr(self.cfg, "keep_resume_checkpoint", False):
+            # load_checkpoint always loads the last (newest) of the sorted checkpoints
+            self._keep_as_milestone(checkpoints[-1], policy_id)
+
+    def _keep_as_milestone(self, checkpoint_path: str, policy_id: PolicyID) -> None:
+        milestones_dir = ensure_dir_exists(
+            os.path.join(self.checkpoint_dir(self.cfg, policy_id), "milestones")
+        )
+        target = os.path.join(milestones_dir, os.path.basename(checkpoint_path))
+        if os.path.exists(target):
+            return
+        shutil.copy2(checkpoint_path, target)
+        log.info(f"Keeping resume checkpoint as milestone {target}")
 
     def _load_state(self, checkpoint_dict, load_progress=True):
         if load_progress:
@@ -682,7 +717,7 @@ class RetinalLearner(Learner):
         else:
             self.env_steps += experience_size
 
-        milestone_every = getattr(self.cfg, "save_milestones_env_steps", -1)
+        milestone_every = int(getattr(self.cfg, "save_milestones_env_steps", -1))
         if (
             milestone_every > 0
             and self.env_steps // milestone_every > prev_env_steps // milestone_every
